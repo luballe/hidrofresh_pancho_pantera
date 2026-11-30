@@ -27,9 +27,16 @@ int RelayPin_calentador = 4;
 // The hall-effect flow sensor outputs approximately 4.5 pulses per second per
 // litre/minute of flow.
 float calibrationFactor = 6.8;
-float caudal_minimo = 0.4;
+float caudal_minimo = 0.4;   // L/min: switch on above this
+float caudal_apagado = 0.2;  // L/min: switch off below this
 
-volatile byte pulseCount;  
+#define LCD_COLS 20
+#define LCD_ROWS 4
+
+// 16 bits: one byte overflowed above 255 pulses per second
+volatile unsigned int pulseCount;
+// Pulses within one second that mean a flow above caudal_minimo. See setup()
+unsigned int pulsesToSwitchOn;
 
 float flowRate;
 float flowMilliLitres;
@@ -85,6 +92,9 @@ void setup()
     
   }
   flowAverage=0.0;
+  // The first whole number of pulses above the minimum flow, plus one: a steady
+  // flow just below the minimum can still fit one extra pulse into a second.
+  pulsesToSwitchOn = (unsigned int)(caudal_minimo * calibrationFactor) + 2;
 
   // The Hall-effect sensor is connected to pin 2 which uses interrupt 0.
   // Configured to trigger on a FALLING state change (transition from HIGH
@@ -92,7 +102,7 @@ void setup()
   attachInterrupt(sensorInterrupt, pulseCounter, FALLING);
 
   // initialize LCD with number of columns and rows:
-  lcd.begin(20, 4);
+  lcd.begin(LCD_COLS, LCD_ROWS);
 
   flowsIndex=0;
   activatedFlag = 0;
@@ -110,7 +120,19 @@ void setup()
  */
 void loop()
 {
-   
+   // Do not wait for the end of the second to switch on: as soon as enough
+   // pulses have arrived in the current second, the flow is above the minimum.
+   if (activatedFlag == 0)
+   {
+     noInterrupts();
+     unsigned int pulsesSoFar = pulseCount;
+     interrupts();
+     if (pulsesSoFar >= pulsesToSwitchOn)
+     {
+       switchOn();
+     }
+   }
+
    if((millis() - oldTime) > 1000)    // Only process counters once per second
    { 
     // Disable the interrupt while calculating flow rate and sending the value to
@@ -163,50 +185,44 @@ void loop()
     buf += F("Flujo: ");
     buf += String(flowAverage, 2);
     buf += F(" Lts/min");
-    lcd.setCursor(0, 0);
-    lcd.print(buf);
+    lcdLine(0, buf);
 
     buf = "";
     buf += F("Actual: ");
     buf += String(currentLitres, 2);
     buf += F(" Lts");
-    lcd.setCursor(0, 1);
-    lcd.print(buf);
+    lcdLine(1, buf);
 
     buf = "";
     buf += F("Acum: ");
     buf += String(accumLitres, 2);
     buf += F(" Lts");
-    lcd.setCursor(0, 2);
-    lcd.print(buf);
+    lcdLine(2, buf);
 
     // Reset the pulse counter so we can start incrementing again
+    unsigned int pulsesThisSecond = pulseCount;
     pulseCount = 0;
     
     // Enable the interrupt again now that we've finished sending output
     attachInterrupt(sensorInterrupt, pulseCounter, FALLING);
 
-    if (flowAverage > caudal_minimo){
-      digitalWrite(RelayPin_hidrofresh, LOW);
-      digitalWrite(RelayPin_calentador, LOW);
-      Serial.println(" Hidro ON");
-      if (activatedFlag == 0)
-      {
-        currentLitres = 0.0;
-        activatedFlag = 1;
-      }
+    // Decide with the reading of this second, not with the average, so the
+    // relays do not lag behind the tap. The gap between the two thresholds
+    // keeps them from chattering when the flow is close to the minimum.
+    if (pulsesThisSecond >= pulsesToSwitchOn)
+    {
+      switchOn();
+    }
+    else if (flowRate < caudal_apagado)
+    {
+      switchOff();
     }
     else
     {
-      digitalWrite(RelayPin_hidrofresh, HIGH);
-      digitalWrite(RelayPin_calentador, HIGH);
-      Serial.println(" Hidro OFF");
-      if (activatedFlag == 1)
-      {
-        EEPROM.put(eeAddress, accumLitres);
-        activatedFlag = 0;
-      }
+      // Between the two thresholds: stay as we are
+      if (activatedFlag == 1) switchOn(); else switchOff();
     }
+    Serial.println(activatedFlag == 1 ? F(" Hidro ON") : F(" Hidro OFF"));
     flowsIndex=flowsIndex+1;
     if(flowsIndex==FLOWS_SIZE)
     {
@@ -222,6 +238,48 @@ void pulseCounter()
 {
   // Increment the pulse counter
   pulseCount++;
+}
+
+/*
+Turn the pump and the heater on. A new use starts: reset its litres.
+ */
+void switchOn()
+{
+  digitalWrite(RelayPin_hidrofresh, LOW);
+  digitalWrite(RelayPin_calentador, LOW);
+  if (activatedFlag == 0)
+  {
+    currentLitres = 0.0;
+    activatedFlag = 1;
+  }
+}
+
+/*
+Turn the pump and the heater off. A use has ended: save the total.
+ */
+void switchOff()
+{
+  digitalWrite(RelayPin_hidrofresh, HIGH);
+  digitalWrite(RelayPin_calentador, HIGH);
+  if (activatedFlag == 1)
+  {
+    EEPROM.put(eeAddress, accumLitres);
+    activatedFlag = 0;
+  }
+}
+
+/*
+Write a whole LCD row, padded with spaces, so nothing is left over from a
+longer text written before.
+ */
+void lcdLine(byte row, String text)
+{
+  while (text.length() < LCD_COLS)
+  {
+    text += ' ';
+  }
+  lcd.setCursor(0, row);
+  lcd.print(text.substring(0, LCD_COLS));
 }
 
 float arrAvg()

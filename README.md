@@ -17,11 +17,16 @@ Once per second the sketch:
 
 1. Counts the pulses from a hall-effect flow sensor and converts them to litres
    per minute.
-2. Averages the last three readings, so a single noisy second does not switch
-   the relays.
-3. Turns both relays **on** if the average is above 0.4 L/min, and **off**
-   otherwise.
+2. Turns both relays **on** if the flow in that second is above 0.4 L/min, and
+   **off** if it is below 0.2 L/min. Between the two values it leaves them as
+   they are, so they do not chatter when the flow is close to the minimum.
+3. Averages the last three readings for the display.
 4. Updates three counters and shows them on the LCD and on the serial port.
+
+Switching on does not wait for the end of the second: the relays turn on as soon
+as enough pulses have arrived. With a normal flow that is a fraction of a
+second. Switching off takes one to two seconds after the tap is closed, because
+the sketch has to see a whole second with almost no pulses.
 
 | Counter | Meaning | Reset |
 |---|---|---|
@@ -74,8 +79,9 @@ These are constants near the top of the sketch:
 | Name | Value | Meaning |
 |---|---|---|
 | `calibrationFactor` | 6.8 | Sensor pulses per second for each L/min of flow. Depends on the sensor model |
-| `caudal_minimo` | 0.4 | Minimum flow, in L/min, that switches the relays on |
-| `FLOWS_SIZE` | 3 | Number of one-second readings in the average |
+| `caudal_minimo` | 0.4 | Flow, in L/min, above which the relays switch on |
+| `caudal_apagado` | 0.2 | Flow, in L/min, below which the relays switch off |
+| `FLOWS_SIZE` | 3 | Number of one-second readings in the displayed average |
 
 To calibrate, run a known volume of water (for example, fill a 10-litre bucket)
 and compare it with the `Current` value. If the sketch reads high, raise
@@ -91,14 +97,14 @@ Flow rate: 5.20L/min	Current: 12.34L	Accum: 1234.56L Hidro ON
 
 The LCD shows the same three values, with labels in Spanish.
 
-## Known limitations
+## Notes
 
-- **Switching delay.** Because of the three-second average, the relays react one
-  to three seconds after the tap is opened or closed.
-- **Maximum flow.** The pulse counter is one byte, so it reads wrong above 255
-  pulses per second, which is about 37 L/min with the current calibration.
-- **Leftover characters on the LCD.** A line is not cleared before it is
-  rewritten, so a stray character can remain when a number gets shorter.
+- The sensor sends about three pulses per second at the minimum flow, so a flow
+  only slightly above 0.4 L/min can take a few seconds to switch the relays on.
+- Each LCD row is rewritten in full, padded with spaces, so nothing is left over
+  when a number gets shorter.
+- The pulse counter is 16 bits wide. It does not overflow at any flow this kind
+  of sensor can measure.
 
 ## Credits
 
