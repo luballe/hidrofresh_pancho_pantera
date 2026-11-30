@@ -1,11 +1,15 @@
 # hidrofresh_pancho_pantera
 
 An Arduino sketch that watches a water line with a flow sensor and switches two
-relays on while water is running: one for the "Hidrofresh" unit and one for a
-water heater (`calentador`). It also shows the flow and the litres used on a
-20x4 LCD.
+relays on while water is running: one for the Hidrofresh and one for a water
+heater (`calentador`). It also shows the flow and the litres used on a 20x4 LCD.
 
-In short: open the tap and both devices turn on; close it and they turn off.
+The Hidrofresh is a small electric pump that boosts the water pressure. Without
+it there is not enough pressure for the water heater and the washing machine to
+work.
+
+In short: open a tap and the pump and the heater turn on; close it and they
+turn off.
 
 ## What it does
 
@@ -29,13 +33,16 @@ The accumulated total is written to EEPROM each time the flow stops, so it
 survives a power cut. Writing only at that moment, and not every second, keeps
 the EEPROM from wearing out.
 
+On a new board the EEPROM is blank and does not hold a valid number. The sketch
+detects this at start-up and begins the total at zero.
+
 ## Hardware
 
 | Part | Connection |
 |---|---|
 | Arduino with interrupt 0 on pin 2 (Uno, Nano or similar) | |
 | Hall-effect water flow sensor | Signal to digital pin 2, plus Vcc and Gnd |
-| Relay for the Hidrofresh unit | Digital pin 3 |
+| Relay for the Hidrofresh pump | Digital pin 3 |
 | Relay for the water heater | Digital pin 4 |
 | 20x4 character LCD with an I2C backpack | SDA and SCL |
 
@@ -86,9 +93,6 @@ The LCD shows the same three values, with labels in Spanish.
 
 ## Known limitations
 
-- **First run on a new board.** A blank EEPROM does not hold a valid number, so
-  the accumulated total shows `nan` and stays that way. Write `0.0` to EEPROM
-  address 0 once before the first use.
 - **Switching delay.** Because of the three-second average, the relays react one
   to three seconds after the tap is opened or closed.
 - **Maximum flow.** The pulse counter is one byte, so it reads wrong above 255
@@ -100,3 +104,7 @@ The LCD shows the same three values, with labels in Spanish.
 
 The flow measurement is based on the "Liquid flow rate sensor" example by Arvind
 Sanjeev (DIYhacking.com).
+
+## License
+
+[MIT](LICENSE)

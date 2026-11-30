@@ -71,6 +71,13 @@ void setup()
   currentLitres     = 0.0;
   //accumLitres       = 0.0;
   EEPROM.get(eeAddress, accumLitres);
+  // A blank EEPROM (all 0xFF) reads back as NaN, and NaN would never leave the
+  // total. Start from zero when the stored value is not a usable number.
+  if (isnan(accumLitres) || isinf(accumLitres) || accumLitres < 0.0)
+  {
+    accumLitres = 0.0;
+    EEPROM.put(eeAddress, accumLitres);
+  }
 
   for(int i=0;i<FLOWS_SIZE;i++)
   {
