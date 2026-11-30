@@ -160,7 +160,6 @@ void loop()
     // Add the millilitres passed in this second to the cumulative total
     totalMilliLitres += flowMilliLitres;
       
-    unsigned int frac;
     flowsArray[flowsIndex]=flowRate;
     flowAverage=arrAvg();
     currentLitres = currentLitres + float(flowMilliLitres)/1000;
